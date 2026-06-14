@@ -1,0 +1,68 @@
+# ============================================================
+# DzGems Messages Configuration
+# ============================================================
+# You can customize all plugin messages here.
+# Use '&' for color codes. Supported placeholders vary per message.
+# The {prefix} placeholder will be replaced with the prefix value below.
+# ============================================================
+
+prefix: '&8[&b💎 DzGems&8] &r'
+
+# General Messages
+no-permission: '{prefix}&cYou do not have permission to use this command.'
+player-not-found: '{prefix}&cPlayer &e{player} &cnot found in database.'
+invalid-amount: '{prefix}&cInvalid amount. Please enter a valid positive number.'
+invalid-usage: '{prefix}&cUsage: &e{usage}'
+insufficient-gems: '{prefix}&c{player} does not have enough {currency}. Current balance: &e{balance}'
+unknown-command: '{prefix}&cUnknown subcommand: &e{input}&c. Use &e/gems help &cfor a list of commands.'
+
+# Give Messages
+gems-given-sender: '{prefix}&aSuccessfully gave &e{amount} {currency} &ato &e{player}&a. New balance: &e{balance}'
+gems-given-target: '{prefix}&aYou received &e{amount} {currency}&a! New balance: &e{balance}'
+
+# Take Messages
+gems-taken-sender: '{prefix}&aSuccessfully took &e{amount} {currency} &afrom &e{player}&a. New balance: &e{balance}'
+gems-taken-target: '{prefix}&c{amount} {currency} &cwere removed from your account. New balance: &e{balance}'
+
+# Set Messages
+gems-set-sender: '{prefix}&aSuccessfully set &e{player}&a''s {currency} to &e{amount}&a.'
+gems-set-target: '{prefix}&aYour {currency} balance has been set to &e{amount}&a.'
+
+# Reset Messages
+gems-reset-sender: '{prefix}&aSuccessfully reset &e{player}&a''s {currency} balance to &e0&a.'
+gems-reset-target: '{prefix}&cYour {currency} balance has been reset to &e0&c.'
+
+# Balance Messages
+balance-self: '{prefix}&aYour {currency}: &e{balance} &8| &aLifetime: &e{total_added}'
+balance-other: '{prefix}&e{player}&a''s {currency}: &e{balance} &8| &aLifetime: &e{total_added} &8| &aLast Seen: &e{last_seen}'
+
+# Leaderboard Messages
+top-header: '\n{prefix}&6===== {currency} Leaderboard ====='
+top-entry: '&e#{rank} &a{player} &8- &e{balance} {currency}'
+top-footer: '{prefix}&7Page {page}/{max_page} &8| &7Use /gems top {next_page} for next page'
+top-empty: '{prefix}&7No players found on the leaderboard.'
+
+# History Messages
+history-header: '\n{prefix}&6===== {player}''s Transaction History ====='
+history-entry: '&7{date} &8| &e{type} &8| &a{amount} &8| &7{reason} &8| &7by {executor}'
+history-footer: '{prefix}&7Page {page}/{max_page}'
+history-empty: '{prefix}&7No transaction history found for this player.'
+
+# Offline Notification
+offline-gems-received: '{prefix}&aWelcome back! You received &e{amount} {currency} &awhile you were offline! Balance: &e{balance}'
+
+# Admin Messages
+reload-success: '{prefix}&aConfiguration reloaded successfully!'
+
+# Error Messages
+error-database: '{prefix}&cA database error occurred. Please contact an administrator.'
+error-generic: '{prefix}&cAn error occurred. Please try again later.'
+error-console-only: '{prefix}&cThis command can only be used from the console.'
+error-player-only: '{prefix}&cThis command can only be used by a player.'
+player-only: '{prefix}&cThis command can only be used by a player.'
+
+# Help Messages
+help-header: '\n{prefix}&6===== DzGems Help ====='
+help-entry: '&e{usage} &8- &7{description}'
+help-footer: '{prefix}&7Use /gems <command> for more details.'
+

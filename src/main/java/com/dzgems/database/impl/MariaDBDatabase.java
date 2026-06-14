@@ -1,0 +1,374 @@
+package com.dzgems.database.impl;
+
+import com.dzgems.database.DatabaseManager;
+import com.dzgems.database.HikariConnectionPool;
+import com.dzgems.model.PlayerData;
+import com.dzgems.model.Transaction;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * MariaDB implementation of {@link DatabaseManager}.
+ * <p>
+ * MariaDB is wire-compatible with MySQL, so this implementation is nearly
+ * identical to {@link MySQLDatabase}. It is kept as a separate class to
+ * allow for future MariaDB-specific optimizations if needed.
+ * </p>
+ *
+ * @author DzGems
+ */
+public class MariaDBDatabase extends DatabaseManager {
+
+    private static final Logger LOGGER = Logger.getLogger("DzGems");
+
+    private final HikariConnectionPool pool;
+
+    /**
+     * Creates a new MariaDB database manager.
+     *
+     * @param pool        the HikariCP connection pool
+     * @param tablePrefix the table name prefix
+     */
+    public MariaDBDatabase(HikariConnectionPool pool, String tablePrefix) {
+        super(tablePrefix);
+        this.pool = pool;
+    }
+
+    // =========================================================================
+    // Lifecycle
+    // =========================================================================
+
+    @Override
+    public void initialize() throws Exception {
+        try (Connection conn = pool.getConnection()) {
+            // Create players table
+            String createPlayers = "CREATE TABLE IF NOT EXISTS " + getPlayersTable() + " ("
+                    + "uuid VARCHAR(36) NOT NULL PRIMARY KEY, "
+                    + "username VARCHAR(16) NOT NULL, "
+                    + "gems BIGINT NOT NULL DEFAULT 0, "
+                    + "total_added BIGINT NOT NULL DEFAULT 0, "
+                    + "last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, "
+                    + "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
+                    + "INDEX idx_username (username), "
+                    + "INDEX idx_gems (gems)"
+                    + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+
+            try (PreparedStatement ps = conn.prepareStatement(createPlayers)) {
+                ps.executeUpdate();
+            }
+
+            // Create transactions table
+            String createTransactions = "CREATE TABLE IF NOT EXISTS " + getTransactionsTable() + " ("
+                    + "id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                    + "uuid VARCHAR(36) NOT NULL, "
+                    + "username VARCHAR(16) NOT NULL, "
+                    + "amount BIGINT NOT NULL, "
+                    + "type VARCHAR(10) NOT NULL, "
+                    + "reason VARCHAR(255), "
+                    + "executed_by VARCHAR(36), "
+                    + "timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
+                    + "INDEX idx_uuid (uuid), "
+                    + "INDEX idx_timestamp (timestamp)"
+                    + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+
+            try (PreparedStatement ps = conn.prepareStatement(createTransactions)) {
+                ps.executeUpdate();
+            }
+
+            LOGGER.info("[DzGems] MariaDB tables initialized successfully.");
+        }
+    }
+
+    @Override
+    public void close() {
+        pool.close();
+    }
+
+    // =========================================================================
+    // Player Data
+    // =========================================================================
+
+    @Override
+    public CompletableFuture<PlayerData> getPlayerData(UUID uuid) {
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT * FROM " + getPlayersTable() + " WHERE uuid = ?;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, uuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return mapPlayerData(rs);
+                    }
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to get player data for " + uuid, e);
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public CompletableFuture<PlayerData> getPlayerDataByName(String name) {
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT * FROM " + getPlayersTable() + " WHERE LOWER(username) = LOWER(?);";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, name);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return mapPlayerData(rs);
+                    }
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to get player data for name " + name, e);
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> savePlayerData(PlayerData data) {
+        return CompletableFuture.runAsync(() -> {
+            String sql = "REPLACE INTO " + getPlayersTable()
+                    + " (uuid, username, gems, total_added, last_seen, created_at) VALUES (?, ?, ?, ?, ?, ?);";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, data.getUuid().toString());
+                ps.setString(2, data.getUsername());
+                ps.setLong(3, data.getGems());
+                ps.setLong(4, data.getTotalAdded());
+                ps.setTimestamp(5, new Timestamp(data.getLastSeen()));
+                ps.setTimestamp(6, new Timestamp(data.getCreatedAt()));
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to save player data for " + data.getUuid(), e);
+            }
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> updateGems(UUID uuid, long gems, long totalAdded) {
+        return CompletableFuture.runAsync(() -> {
+            String sql = "UPDATE " + getPlayersTable()
+                    + " SET gems = ?, total_added = ?, last_seen = CURRENT_TIMESTAMP WHERE uuid = ?;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setLong(1, gems);
+                ps.setLong(2, totalAdded);
+                ps.setString(3, uuid.toString());
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to update gems for " + uuid, e);
+            }
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> createOrUpdatePlayer(PlayerData data) {
+        return CompletableFuture.runAsync(() -> {
+            String sql = "INSERT INTO " + getPlayersTable()
+                    + " (uuid, username, gems, total_added, last_seen, created_at)"
+                    + " VALUES (?, ?, ?, ?, ?, ?)"
+                    + " ON DUPLICATE KEY UPDATE"
+                    + " username = VALUES(username),"
+                    + " gems = VALUES(gems),"
+                    + " total_added = VALUES(total_added),"
+                    + " last_seen = VALUES(last_seen);";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, data.getUuid().toString());
+                ps.setString(2, data.getUsername());
+                ps.setLong(3, data.getGems());
+                ps.setLong(4, data.getTotalAdded());
+                ps.setTimestamp(5, new Timestamp(data.getLastSeen()));
+                ps.setTimestamp(6, new Timestamp(data.getCreatedAt()));
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to create/update player " + data.getUuid(), e);
+            }
+        });
+    }
+
+    @Override
+    public CompletableFuture<Boolean> playerExists(UUID uuid) {
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT 1 FROM " + getPlayersTable() + " WHERE uuid = ? LIMIT 1;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, uuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to check player existence for " + uuid, e);
+            }
+            return false;
+        });
+    }
+
+    @Override
+    public CompletableFuture<Boolean> playerExistsByName(String name) {
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT 1 FROM " + getPlayersTable() + " WHERE LOWER(username) = LOWER(?) LIMIT 1;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, name);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to check player existence for name " + name, e);
+            }
+            return false;
+        });
+    }
+
+    // =========================================================================
+    // Transactions
+    // =========================================================================
+
+    @Override
+    public CompletableFuture<Void> logTransaction(Transaction transaction) {
+        return CompletableFuture.runAsync(() -> {
+            String sql = "INSERT INTO " + getTransactionsTable()
+                    + " (uuid, username, amount, type, reason, executed_by, timestamp)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?);";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, transaction.getUuid());
+                ps.setString(2, transaction.getUsername());
+                ps.setLong(3, transaction.getAmount());
+                ps.setString(4, transaction.getType().name());
+                ps.setString(5, transaction.getReason());
+                ps.setString(6, transaction.getExecutedBy());
+                ps.setTimestamp(7, new Timestamp(transaction.getTimestamp()));
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to log transaction for " + transaction.getUuid(), e);
+            }
+        });
+    }
+
+    @Override
+    public CompletableFuture<List<Transaction>> getTransactionHistory(UUID uuid, int page, int pageSize) {
+        return CompletableFuture.supplyAsync(() -> {
+            List<Transaction> transactions = new ArrayList<>();
+            int offset = (page - 1) * pageSize;
+
+            String sql = "SELECT * FROM " + getTransactionsTable()
+                    + " WHERE uuid = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, uuid.toString());
+                ps.setInt(2, pageSize);
+                ps.setInt(3, offset);
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        transactions.add(mapTransaction(rs));
+                    }
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to get transaction history for " + uuid, e);
+            }
+            return transactions;
+        });
+    }
+
+    // =========================================================================
+    // Leaderboard
+    // =========================================================================
+
+    @Override
+    public CompletableFuture<List<PlayerData>> getTopPlayers(int page, int pageSize) {
+        return CompletableFuture.supplyAsync(() -> {
+            List<PlayerData> players = new ArrayList<>();
+            int offset = (page - 1) * pageSize;
+
+            String sql = "SELECT * FROM " + getPlayersTable()
+                    + " ORDER BY gems DESC LIMIT ? OFFSET ?;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setInt(1, pageSize);
+                ps.setInt(2, offset);
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        players.add(mapPlayerData(rs));
+                    }
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to get top players", e);
+            }
+            return players;
+        });
+    }
+
+    // =========================================================================
+    // Result Set Mappers
+    // =========================================================================
+
+    /**
+     * Maps the current row of a {@link ResultSet} to a {@link PlayerData} object.
+     *
+     * @param rs the result set positioned at a valid row
+     * @return a populated PlayerData instance
+     * @throws SQLException if a database access error occurs
+     */
+    private PlayerData mapPlayerData(ResultSet rs) throws SQLException {
+        UUID uuid = UUID.fromString(rs.getString("uuid"));
+        String username = rs.getString("username");
+        long gems = rs.getLong("gems");
+        long totalAdded = rs.getLong("total_added");
+
+        Timestamp lastSeenTs = rs.getTimestamp("last_seen");
+        long lastSeen = lastSeenTs != null ? lastSeenTs.getTime() : System.currentTimeMillis();
+
+        Timestamp createdAtTs = rs.getTimestamp("created_at");
+        long createdAt = createdAtTs != null ? createdAtTs.getTime() : System.currentTimeMillis();
+
+        return new PlayerData(uuid, username, gems, totalAdded, lastSeen, createdAt);
+    }
+
+    /**
+     * Maps the current row of a {@link ResultSet} to a {@link Transaction} object.
+     *
+     * @param rs the result set positioned at a valid row
+     * @return a populated Transaction instance
+     * @throws SQLException if a database access error occurs
+     */
+    private Transaction mapTransaction(ResultSet rs) throws SQLException {
+        int id = rs.getInt("id");
+        String uuid = rs.getString("uuid");
+        String username = rs.getString("username");
+        long amount = rs.getLong("amount");
+        Transaction.TransactionType type = Transaction.TransactionType.valueOf(rs.getString("type"));
+        String reason = rs.getString("reason");
+        String executedBy = rs.getString("executed_by");
+
+        Timestamp timestampTs = rs.getTimestamp("timestamp");
+        long timestamp = timestampTs != null ? timestampTs.getTime() : System.currentTimeMillis();
+
+        return new Transaction(id, uuid, username, amount, type, reason, executedBy, timestamp);
+    }
+}

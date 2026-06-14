@@ -1,0 +1,48 @@
+# ============================================================
+# DzGems Configuration
+# ============================================================
+# A virtual gems/currency system for Minecraft servers.
+# Edit the settings below to customize the plugin behavior.
+# ============================================================
+
+# ------------------------------------------------------------
+# Database Configuration
+# ------------------------------------------------------------
+# Supported types: mysql, mariadb, postgresql, sqlite
+# Make sure the database and user exist before starting the plugin.
+database:
+  type: mysql
+  host: localhost
+  port: 3306
+  name: minecraft
+  username: root
+  password: password
+  table-prefix: dzgems_
+
+  # Connection pool settings (HikariCP)
+  pool:
+    maximum-pool-size: 10
+    minimum-idle: 5
+    connection-timeout: 30000
+    idle-timeout: 600000
+    max-lifetime: 1800000
+
+# ------------------------------------------------------------
+# Plugin Settings
+# ------------------------------------------------------------
+settings:
+  # Notify players about gems received while they were offline
+  notify-offline-gems: true
+
+  # Allow player balances to go below zero
+  allow-negative-balance: false
+
+  # Display name for the currency
+  currency-name: Gems
+  currency-symbol: "\u2666"
+
+  # Log all gem transactions to the database
+  log-transactions: true
+
+  # Date format for transaction history display (Java SimpleDateFormat)
+  date-format: "yyyy-MM-dd HH:mm:ss"

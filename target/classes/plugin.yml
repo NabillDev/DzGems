@@ -1,0 +1,51 @@
+name: DzGems
+version: 1.0.0
+main: com.dzgems.DzGemsPlugin
+description: A virtual gems/currency system for Minecraft servers
+author: DzGems Team
+
+commands:
+  gems:
+    description: Main command for the DzGems currency system
+    usage: /gems [give|take|set|reset|top|history|reload|help] [player] [amount]
+    aliases: [mygems, gem]
+
+permissions:
+  dzgems.use:
+    description: Allows players to check their own gem balance
+    default: true
+  dzgems.top:
+    description: Allows players to view the gems leaderboard
+    default: true
+  dzgems.admin.*:
+    description: Grants all DzGems admin permissions
+    default: op
+    children:
+      dzgems.admin.give: true
+      dzgems.admin.take: true
+      dzgems.admin.set: true
+      dzgems.admin.reset: true
+      dzgems.admin.history: true
+      dzgems.admin.reload: true
+      dzgems.admin.balance.others: true
+  dzgems.admin.give:
+    description: Allows giving gems to players
+    default: op
+  dzgems.admin.take:
+    description: Allows taking gems from players
+    default: op
+  dzgems.admin.set:
+    description: Allows setting a player's gem balance
+    default: op
+  dzgems.admin.reset:
+    description: Allows resetting a player's gem balance
+    default: op
+  dzgems.admin.history:
+    description: Allows viewing transaction history
+    default: op
+  dzgems.admin.reload:
+    description: Allows reloading plugin configuration
+    default: op
+  dzgems.admin.balance.others:
+    description: Allows checking other players' gem balances
+    default: op
