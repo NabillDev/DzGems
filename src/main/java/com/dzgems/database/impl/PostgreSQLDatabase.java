@@ -56,12 +56,25 @@ public class PostgreSQLDatabase extends DatabaseManager {
                     + "username VARCHAR(16) NOT NULL, "
                     + "gems BIGINT NOT NULL DEFAULT 0, "
                     + "total_added BIGINT NOT NULL DEFAULT 0, "
+                    + "previous_gems BIGINT NOT NULL DEFAULT 0, "
                     + "last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
                     + "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
                     + ");";
 
             try (PreparedStatement ps = conn.prepareStatement(createPlayers)) {
                 ps.executeUpdate();
+            }
+
+            // Migration: ensure previous_gems column exists on existing tables
+            try (ResultSet rs = conn.getMetaData().getColumns(null, null, getPlayersTable(), "previous_gems")) {
+                if (!rs.next()) {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "ALTER TABLE " + getPlayersTable() + " ADD COLUMN previous_gems BIGINT NOT NULL DEFAULT 0;")) {
+                        ps.executeUpdate();
+                    }
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.WARNING, "[DzGems] Could not check/add previous_gems column in PostgreSQL: " + e.getMessage());
             }
 
             // Create indexes separately (PostgreSQL does not allow inline INDEX in CREATE TABLE)
@@ -164,12 +177,13 @@ public class PostgreSQLDatabase extends DatabaseManager {
         return CompletableFuture.runAsync(() -> {
             // Use ON CONFLICT to either insert or fully replace
             String sql = "INSERT INTO " + getPlayersTable()
-                    + " (uuid, username, gems, total_added, last_seen, created_at)"
-                    + " VALUES (?, ?, ?, ?, ?, ?)"
+                    + " (uuid, username, gems, total_added, previous_gems, last_seen, created_at)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?)"
                     + " ON CONFLICT (uuid) DO UPDATE SET"
                     + " username = EXCLUDED.username,"
                     + " gems = EXCLUDED.gems,"
                     + " total_added = EXCLUDED.total_added,"
+                    + " previous_gems = EXCLUDED.previous_gems,"
                     + " last_seen = EXCLUDED.last_seen,"
                     + " created_at = EXCLUDED.created_at;";
             try (Connection conn = pool.getConnection();
@@ -179,8 +193,9 @@ public class PostgreSQLDatabase extends DatabaseManager {
                 ps.setString(2, data.getUsername());
                 ps.setLong(3, data.getGems());
                 ps.setLong(4, data.getTotalAdded());
-                ps.setTimestamp(5, new Timestamp(data.getLastSeen()));
-                ps.setTimestamp(6, new Timestamp(data.getCreatedAt()));
+                ps.setLong(5, data.getPreviousGems());
+                ps.setTimestamp(6, new Timestamp(data.getLastSeen()));
+                ps.setTimestamp(7, new Timestamp(data.getCreatedAt()));
                 ps.executeUpdate();
             } catch (SQLException e) {
                 LOGGER.log(Level.SEVERE, "[DzGems] Failed to save player data for " + data.getUuid(), e);
@@ -207,15 +222,33 @@ public class PostgreSQLDatabase extends DatabaseManager {
     }
 
     @Override
+    public CompletableFuture<Void> updatePreviousGems(UUID uuid, long previousGems) {
+        return CompletableFuture.runAsync(() -> {
+            String sql = "UPDATE " + getPlayersTable()
+                    + " SET previous_gems = ? WHERE uuid = ?;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setLong(1, previousGems);
+                ps.setString(2, uuid.toString());
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to update previous_gems for " + uuid, e);
+            }
+        });
+    }
+
+    @Override
     public CompletableFuture<Void> createOrUpdatePlayer(PlayerData data) {
         return CompletableFuture.runAsync(() -> {
             String sql = "INSERT INTO " + getPlayersTable()
-                    + " (uuid, username, gems, total_added, last_seen, created_at)"
-                    + " VALUES (?, ?, ?, ?, ?, ?)"
+                    + " (uuid, username, gems, total_added, previous_gems, last_seen, created_at)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?)"
                     + " ON CONFLICT (uuid) DO UPDATE SET"
                     + " username = EXCLUDED.username,"
                     + " gems = EXCLUDED.gems,"
                     + " total_added = EXCLUDED.total_added,"
+                    + " previous_gems = EXCLUDED.previous_gems,"
                     + " last_seen = EXCLUDED.last_seen;";
             try (Connection conn = pool.getConnection();
                  PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -224,8 +257,9 @@ public class PostgreSQLDatabase extends DatabaseManager {
                 ps.setString(2, data.getUsername());
                 ps.setLong(3, data.getGems());
                 ps.setLong(4, data.getTotalAdded());
-                ps.setTimestamp(5, new Timestamp(data.getLastSeen()));
-                ps.setTimestamp(6, new Timestamp(data.getCreatedAt()));
+                ps.setLong(5, data.getPreviousGems());
+                ps.setTimestamp(6, new Timestamp(data.getLastSeen()));
+                ps.setTimestamp(7, new Timestamp(data.getCreatedAt()));
                 ps.executeUpdate();
             } catch (SQLException e) {
                 LOGGER.log(Level.SEVERE, "[DzGems] Failed to create/update player " + data.getUuid(), e);
@@ -414,7 +448,14 @@ public class PostgreSQLDatabase extends DatabaseManager {
         Timestamp createdAtTs = rs.getTimestamp("created_at");
         long createdAt = createdAtTs != null ? createdAtTs.getTime() : System.currentTimeMillis();
 
-        return new PlayerData(uuid, username, gems, totalAdded, lastSeen, createdAt);
+        long previousGems = 0L;
+        try {
+            previousGems = rs.getLong("previous_gems");
+        } catch (SQLException ignored) {
+            // In case column was not yet added on older schema
+        }
+
+        return new PlayerData(uuid, username, gems, totalAdded, lastSeen, createdAt, previousGems);
     }
 
     /**

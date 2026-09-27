@@ -12,12 +12,12 @@ import java.util.UUID;
 public class PlayerData {
 
     private final UUID uuid;
-    private String username;
-    private long gems;
-    private long totalAdded;
-    private long lastSeen;
-    private long createdAt;
-    private long previousGems;
+    private volatile String username;
+    private volatile long gems;
+    private volatile long totalAdded;
+    private volatile long lastSeen;
+    private volatile long createdAt;
+    private volatile long previousGems;
 
     /**
      * Constructs a new PlayerData instance with all fields.
@@ -78,7 +78,7 @@ public class PlayerData {
      * @param amount the amount of gems to add (must be positive)
      * @throws IllegalArgumentException if amount is negative
      */
-    public void addGems(long amount) {
+    public synchronized void addGems(long amount) {
         if (amount < 0) {
             throw new IllegalArgumentException("Amount to add cannot be negative: " + amount);
         }
@@ -97,7 +97,7 @@ public class PlayerData {
      *         player had insufficient gems and {@code allowNegative} was false
      * @throws IllegalArgumentException if amount is negative
      */
-    public boolean removeGems(long amount, boolean allowNegative) {
+    public synchronized boolean removeGems(long amount, boolean allowNegative) {
         if (amount < 0) {
             throw new IllegalArgumentException("Amount to remove cannot be negative: " + amount);
         }
@@ -113,7 +113,7 @@ public class PlayerData {
      *
      * @param amount the new gem balance
      */
-    public void setGems(long amount) {
+    public synchronized void setGems(long amount) {
         this.gems = amount;
     }
 

@@ -6,7 +6,7 @@
 # The {prefix} placeholder will be replaced with the prefix value below.
 # ============================================================
 
-prefix: '&8[&b💎 DzGems&8] &r'
+prefix: '&8[&bDzGems&8] &r'
 
 # General Messages
 no-permission: '{prefix}&cYou do not have permission to use this command.'
@@ -65,4 +65,11 @@ player-only: '{prefix}&cThis command can only be used by a player.'
 help-header: '{prefix}&6===== DzGems Help ====='
 help-entry: '&e{usage} &8- &7{description}'
 help-footer: '{prefix}&7Use /gems <command> for more details.'
+
+# Leaderboard GUI
+gui-top-title: '&8» &b💎 Top 10 Gems Leaderboard'
+gui-refresh-button: '&a&lRefresh Rankings'
+gui-close-button: '&c&lClose Menu'
+gui-player-stats: '&e&lYour Statistics'
+gui-info-title: '&b&lLeaderboard Info'
 

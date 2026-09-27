@@ -92,10 +92,10 @@ public class PlayerJoinListener implements Listener {
                 data.setUsername(username);
 
                 // Check for offline gem changes
-                if (config.isNotifyOfflineGems()) {
-                    long currentGems = data.getGems();
-                    long previousGems = data.getPreviousGems();
+                long currentGems = data.getGems();
+                long previousGems = data.getPreviousGems();
 
+                if (config.isNotifyOfflineGems()) {
                     if (currentGems > previousGems && previousGems >= 0) {
                         long difference = currentGems - previousGems;
 
@@ -116,6 +116,11 @@ public class PlayerJoinListener implements Listener {
                             }
                         });
                     }
+                }
+
+                if (previousGems != currentGems) {
+                    data.setPreviousGems(currentGems);
+                    gemsManager.updatePreviousGems(uuid, currentGems);
                 }
             } catch (Exception e) {
                 plugin.getLogger().log(Level.WARNING,

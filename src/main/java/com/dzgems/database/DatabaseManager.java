@@ -86,6 +86,15 @@ public abstract class DatabaseManager {
     public abstract CompletableFuture<Void> updateGems(UUID uuid, long gems, long totalAdded);
 
     /**
+     * Updates the previous_gems balance for a player (used for offline detection).
+     *
+     * @param uuid         the player's UUID
+     * @param previousGems the previous gems balance
+     * @return a future that completes when the update is done
+     */
+    public abstract CompletableFuture<Void> updatePreviousGems(UUID uuid, long previousGems);
+
+    /**
      * Creates a new player record or updates an existing one (upsert).
      *
      * @param data the player data to upsert

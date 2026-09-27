@@ -7,13 +7,14 @@ import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * PlaceholderAPI Expansion for DzGems.
- * Exposes player gem balances, total lifetime gems, rankings, and currency settings.
+ * Exposes player gem balances, total lifetime gems, rankings, top leaderboards, and currency settings.
  */
 public class DzGemsExpansion extends PlaceholderExpansion {
 
@@ -73,6 +74,37 @@ public class DzGemsExpansion extends PlaceholderExpansion {
 
     @Override
     public String onRequest(OfflinePlayer player, String identifier) {
+        if (identifier == null) {
+            return "";
+        }
+
+        String lower = identifier.toLowerCase();
+
+        // Server-wide & Top Leaderboard Placeholders
+        if (lower.startsWith("top_name_")) {
+            int rank = parseRank(lower.substring("top_name_".length()));
+            return getTopPlayerName(rank);
+        }
+
+        if (lower.startsWith("top_balance_raw_")) {
+            int rank = parseRank(lower.substring("top_balance_raw_".length()));
+            return getTopPlayerBalanceRaw(rank);
+        }
+
+        if (lower.startsWith("top_balance_")) {
+            int rank = parseRank(lower.substring("top_balance_".length()));
+            return getTopPlayerBalanceFormatted(rank);
+        }
+
+        if (lower.equals("currency")) {
+            return plugin.getConfigManager().getCurrencyName();
+        }
+
+        if (lower.equals("currency_symbol")) {
+            return plugin.getConfigManager().getCurrencySymbol();
+        }
+
+        // Player-specific placeholders
         if (player == null) {
             return "";
         }
@@ -80,7 +112,7 @@ public class DzGemsExpansion extends PlaceholderExpansion {
         UUID uuid = player.getUniqueId();
         PlayerData data = plugin.getPlayerDataCache().get(uuid);
 
-        switch (identifier.toLowerCase()) {
+        switch (lower) {
             case "balance":
                 if (data != null) {
                     return NumberFormatter.format(data.getGems());
@@ -102,12 +134,6 @@ public class DzGemsExpansion extends PlaceholderExpansion {
             case "rank":
                 return getPlayerRank(uuid);
 
-            case "currency":
-                return plugin.getConfigManager().getCurrencyName();
-
-            case "currency_symbol":
-                return plugin.getConfigManager().getCurrencySymbol();
-
             case "formatted": {
                 String symbol = plugin.getConfigManager().getCurrencySymbol();
                 String balanceStr = (data != null) 
@@ -120,6 +146,51 @@ public class DzGemsExpansion extends PlaceholderExpansion {
             default:
                 return "";
         }
+    }
+
+    private int parseRank(String str) {
+        try {
+            return Integer.parseInt(str);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private String getTopPlayerName(int rank) {
+        if (rank < 1 || rank > 10) {
+            return "---";
+        }
+        List<PlayerData> top = plugin.getGemsManager().getCachedTopPlayers();
+        int index = rank - 1;
+        if (index < top.size()) {
+            PlayerData data = top.get(index);
+            return data.getUsername() != null ? data.getUsername() : "---";
+        }
+        return "---";
+    }
+
+    private String getTopPlayerBalanceFormatted(int rank) {
+        if (rank < 1 || rank > 10) {
+            return "0";
+        }
+        List<PlayerData> top = plugin.getGemsManager().getCachedTopPlayers();
+        int index = rank - 1;
+        if (index < top.size()) {
+            return NumberFormatter.format(top.get(index).getGems());
+        }
+        return "0";
+    }
+
+    private String getTopPlayerBalanceRaw(int rank) {
+        if (rank < 1 || rank > 10) {
+            return "0";
+        }
+        List<PlayerData> top = plugin.getGemsManager().getCachedTopPlayers();
+        int index = rank - 1;
+        if (index < top.size()) {
+            return String.valueOf(top.get(index).getGems());
+        }
+        return "0";
     }
 
     /**

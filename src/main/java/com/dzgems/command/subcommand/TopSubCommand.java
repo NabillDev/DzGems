@@ -1,8 +1,10 @@
 package com.dzgems.command.subcommand;
 
+import com.dzgems.DzGemsPlugin;
 import com.dzgems.command.SubCommand;
 import com.dzgems.config.ConfigManager;
 import com.dzgems.config.MessageManager;
+import com.dzgems.gui.LeaderboardGUI;
 import com.dzgems.manager.GemsManager;
 import com.dzgems.model.PlayerData;
 import com.dzgems.util.ColorUtils;
@@ -10,13 +12,14 @@ import com.dzgems.util.NumberFormatter;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.*;
 
 /**
- * Subcommand: /gems top [page]
- * Displays a paginated leaderboard of the top gem holders.
+ * Subcommand: /gems top [gui|text|page]
+ * Displays an interactive GUI or paginated text leaderboard of the top gem holders.
  */
 public class TopSubCommand implements SubCommand {
 
@@ -47,7 +50,7 @@ public class TopSubCommand implements SubCommand {
 
     @Override
     public String getUsage() {
-        return "/gems top [page]";
+        return "/gems top [gui|text|page]";
     }
 
     @Override
@@ -57,15 +60,28 @@ public class TopSubCommand implements SubCommand {
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        // Parse page number
+        // If sender is a player and no arguments or 'gui' is given, open the interactive GUI
+        if (sender instanceof Player && (args.length == 0 || args[0].equalsIgnoreCase("gui"))) {
+            if (plugin instanceof DzGemsPlugin) {
+                LeaderboardGUI.open((Player) sender, (DzGemsPlugin) plugin);
+                return;
+            }
+        }
+
+        // Parse page number for text display
         int page = 1;
-        if (args.length >= 1) {
+        int pageArgIndex = 0;
+        if (args.length >= 1 && args[0].equalsIgnoreCase("text")) {
+            pageArgIndex = 1;
+        }
+
+        if (args.length > pageArgIndex) {
             try {
-                page = Integer.parseInt(args[0]);
+                page = Integer.parseInt(args[pageArgIndex]);
                 if (page < 1) page = 1;
             } catch (NumberFormatException e) {
                 Map<String, String> placeholders = new HashMap<>();
-                placeholders.put("input", args[0]);
+                placeholders.put("input", args[pageArgIndex]);
                 sender.sendMessage(ColorUtils.colorize(
                         messageManager.getMessage("invalid-amount", placeholders)));
                 return;
@@ -125,6 +141,13 @@ public class TopSubCommand implements SubCommand {
     @Override
     public List<String> tabComplete(CommandSender sender, String[] args) {
         if (args.length == 1) {
+            if (sender instanceof Player) {
+                return Arrays.asList("gui", "text", "1", "2", "3");
+            } else {
+                return Arrays.asList("1", "2", "3");
+            }
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("text")) {
             return Arrays.asList("1", "2", "3");
         }
         return Collections.emptyList();

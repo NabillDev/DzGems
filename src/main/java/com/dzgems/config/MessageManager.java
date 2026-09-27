@@ -131,8 +131,8 @@ public class MessageManager {
             message = message.replace("{reason}", "N/A");
         }
 
-        // Always apply ChatColor.translateAlternateColorCodes('&', message) AFTER all placeholder replacements are done.
-        return org.bukkit.ChatColor.translateAlternateColorCodes('&', message);
+        // Apply colorization (including modern Hex codes) AFTER all placeholder replacements are done.
+        return ColorUtils.colorize(message);
     }
 
     /**
@@ -144,6 +144,44 @@ public class MessageManager {
      */
     public String getMessage(String key) {
         return getMessage(key, Collections.emptyMap());
+    }
+
+    /**
+     * Retrieves a list of formatted message strings from messages.yml.
+     *
+     * @param key          the message key in messages.yml
+     * @param placeholders a map of placeholders to replacement values
+     * @return the list of formatted, colorized messages
+     */
+    public java.util.List<String> getMessageList(String key, Map<String, String> placeholders) {
+        java.util.List<String> list = messagesConfig.getStringList(key);
+        if (list == null || list.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        String prefix = messagesConfig.getString("prefix", "");
+        java.util.List<String> formatted = new java.util.ArrayList<>();
+
+        for (String line : list) {
+            line = line.replace("{prefix}", prefix);
+            if (configManager != null) {
+                line = line.replace("{currency}", configManager.getCurrencyName());
+                line = line.replace("{currency_plural}", configManager.getCurrencyNamePlural());
+            }
+            if (placeholders != null) {
+                for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+                    String k = entry.getKey();
+                    String v = entry.getValue() != null ? entry.getValue() : "";
+                    if (k.startsWith("{") && k.endsWith("}")) {
+                        line = line.replace(k, v);
+                    } else {
+                        line = line.replace("{" + k + "}", v);
+                    }
+                }
+            }
+            formatted.add(ColorUtils.colorize(line));
+        }
+        return formatted;
     }
 
     /**

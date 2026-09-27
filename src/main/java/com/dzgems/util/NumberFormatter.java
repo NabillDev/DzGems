@@ -10,13 +10,10 @@ import java.util.Locale;
  */
 public final class NumberFormatter {
 
-    private static final DecimalFormat FORMATTER;
-
-    static {
-        // Use US locale to ensure comma as grouping separator regardless of server locale
+    private static final ThreadLocal<DecimalFormat> FORMATTER = ThreadLocal.withInitial(() -> {
         DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
-        FORMATTER = new DecimalFormat("#,##0", symbols);
-    }
+        return new DecimalFormat("#,##0", symbols);
+    });
 
     /**
      * Private constructor to prevent instantiation of this utility class.
@@ -40,6 +37,6 @@ public final class NumberFormatter {
      * @return the formatted string with comma separators
      */
     public static String format(long number) {
-        return FORMATTER.format(number);
+        return FORMATTER.get().format(number);
     }
 }

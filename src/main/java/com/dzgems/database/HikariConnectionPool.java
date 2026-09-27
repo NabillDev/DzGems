@@ -24,13 +24,18 @@ public class HikariConnectionPool {
 
     private HikariDataSource dataSource;
 
+    public HikariConnectionPool(ConfigManager config) {
+        this(new java.io.File("plugins/DzGems"), config);
+    }
+
     /**
-     * Creates and initializes the HikariCP connection pool.
+     * Creates and initializes the HikariCP connection pool with a data folder.
      *
-     * @param config the plugin's configuration manager
+     * @param dataFolder the plugin's data folder (used for SQLite database file)
+     * @param config     the plugin's configuration manager
      * @throws RuntimeException if the pool fails to initialize
      */
-    public HikariConnectionPool(ConfigManager config) {
+    public HikariConnectionPool(java.io.File dataFolder, ConfigManager config) {
         HikariConfig hikariConfig = new HikariConfig();
 
         String dbType = config.getDatabaseType().toUpperCase();
@@ -62,9 +67,12 @@ public class HikariConnectionPool {
                 break;
 
             case "SQLITE":
-                hikariConfig.setJdbcUrl("jdbc:sqlite:plugins/DzGems/dzgems.db");
-                // SQLite JDBC driver is typically bundled; no separate driver class needed.
-                // Limit pool to 1 connection for SQLite (it does not support concurrent writes).
+                java.io.File dbFile = new java.io.File(dataFolder != null ? dataFolder : new java.io.File("plugins/DzGems"), "dzgems.db");
+                if (dbFile.getParentFile() != null && !dbFile.getParentFile().exists()) {
+                    dbFile.getParentFile().mkdirs();
+                }
+                hikariConfig.setJdbcUrl("jdbc:sqlite:" + dbFile.getAbsolutePath());
+                hikariConfig.setDriverClassName("org.sqlite.JDBC");
                 hikariConfig.setMaximumPoolSize(1);
                 break;
 

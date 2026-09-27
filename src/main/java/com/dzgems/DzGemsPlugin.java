@@ -32,6 +32,8 @@ import java.util.logging.Level;
  */
 public class DzGemsPlugin extends JavaPlugin {
 
+    private static DzGemsPlugin instance;
+
     private ConfigManager configManager;
     private MessageManager messageManager;
     private HikariConnectionPool connectionPool;
@@ -45,6 +47,7 @@ public class DzGemsPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        instance = this;
         long startTime = System.currentTimeMillis();
 
         // --- Configuration ---
@@ -100,6 +103,7 @@ public class DzGemsPlugin extends JavaPlugin {
             connectionPool.close();
         }
 
+        instance = null;
         getLogger().info("DzGems has been disabled. Goodbye!");
     }
 
@@ -115,7 +119,10 @@ public class DzGemsPlugin extends JavaPlugin {
      */
     private boolean initializeDatabase() {
         try {
-            connectionPool = new HikariConnectionPool(configManager);
+            if (!getDataFolder().exists()) {
+                getDataFolder().mkdirs();
+            }
+            connectionPool = new HikariConnectionPool(getDataFolder(), configManager);
 
             String dbType = configManager.getDatabaseType().toUpperCase();
             String tablePrefix = configManager.getTablePrefix();
@@ -173,6 +180,10 @@ public class DzGemsPlugin extends JavaPlugin {
                 new PlayerQuitListener(gemsManager, playerDataCache),
                 this
         );
+        getServer().getPluginManager().registerEvents(
+                new com.dzgems.gui.LeaderboardGUIListener(this),
+                this
+        );
     }
 
     // =========================================================================
@@ -221,6 +232,15 @@ public class DzGemsPlugin extends JavaPlugin {
     // =========================================================================
     // Accessors (for other components that need plugin references)
     // =========================================================================
+
+    /**
+     * Returns the singleton plugin instance.
+     *
+     * @return the {@link DzGemsPlugin} instance
+     */
+    public static DzGemsPlugin getInstance() {
+        return instance;
+    }
 
     /**
      * Returns the configuration manager.

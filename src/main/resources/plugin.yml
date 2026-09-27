@@ -1,5 +1,6 @@
 name: DzGems
 version: ${project.version}
+api-version: '1.21'
 main: com.dzgems.DzGemsPlugin
 description: A virtual gems/currency system for Minecraft servers
 author: DzGems Team
@@ -29,6 +30,7 @@ permissions:
       dzgems.admin.history: true
       dzgems.admin.reload: true
       dzgems.admin.balance.others: true
+      dzgems.admin.check: true
   dzgems.admin.give:
     description: Allows giving gems to players
     default: op
@@ -48,5 +50,8 @@ permissions:
     description: Allows reloading plugin configuration
     default: op
   dzgems.admin.balance.others:
+    description: Allows checking other players' gem balances
+    default: op
+  dzgems.admin.check:
     description: Allows checking other players' gem balances
     default: op

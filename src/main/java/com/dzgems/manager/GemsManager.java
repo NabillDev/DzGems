@@ -1,5 +1,7 @@
 package com.dzgems.manager;
 
+import com.dzgems.api.event.GemsBalanceChangeEvent;
+import com.dzgems.api.event.GemsPreTransactionEvent;
 import com.dzgems.config.ConfigManager;
 import com.dzgems.database.DatabaseManager;
 import com.dzgems.model.PlayerData;
@@ -8,9 +10,11 @@ import com.dzgems.model.Transaction;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 
 /**
@@ -27,6 +31,8 @@ public class GemsManager {
     private final DatabaseManager database;
     private final PlayerDataCache cache;
     private final ConfigManager config;
+    private final List<PlayerData> topPlayersCache = new CopyOnWriteArrayList<>();
+    private volatile long lastTopCacheTime = 0L;
 
     /**
      * Constructs a new GemsManager.
@@ -41,6 +47,9 @@ public class GemsManager {
         this.database = database;
         this.cache = cache;
         this.config = config;
+
+        // Schedule periodic leaderboard cache refresh every 30 seconds
+        Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::refreshTopPlayersCache, 20L, 600L);
     }
 
     // -------------------------------------------------------------------------
@@ -61,23 +70,57 @@ public class GemsManager {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 PlayerData data = cache.get(uuid);
+                long currentBalance = 0L;
+                if (data != null) {
+                    currentBalance = data.getGems();
+                } else {
+                    PlayerData dbData = database.getPlayerData(uuid).join();
+                    if (dbData != null) {
+                        currentBalance = dbData.getGems();
+                    }
+                }
+
+                // Fire pre-transaction event (can be cancelled by other plugins)
+                GemsPreTransactionEvent preEvent = new GemsPreTransactionEvent(
+                        uuid, username, currentBalance, amount, Transaction.TransactionType.ADD, reason, executor
+                );
+                Bukkit.getPluginManager().callEvent(preEvent);
+                if (preEvent.isCancelled()) {
+                    return null;
+                }
+
+                long oldBalance = currentBalance;
+                long newBalance;
 
                 if (data != null) {
                     // Player is online – update cache and persist
                     data.addGems(amount);
+                    newBalance = data.getGems();
                     database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                 } else {
                     // Player is offline – load from DB, mutate, save
                     data = database.getPlayerData(uuid).join();
                     if (data == null) {
                         data = createNewPlayerData(uuid, username);
+                        data.addGems(amount);
+                        newBalance = data.getGems();
+                        database.createOrUpdatePlayer(data).join();
+                    } else {
+                        data.addGems(amount);
+                        newBalance = data.getGems();
+                        database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                     }
-                    data.addGems(amount);
-                    database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                 }
 
                 logTransaction(uuid, username, amount, Transaction.TransactionType.ADD, reason, executor);
-                return data.getGems();
+
+                // Fire balance change event
+                GemsBalanceChangeEvent changeEvent = new GemsBalanceChangeEvent(
+                        uuid, username, oldBalance, newBalance, amount, Transaction.TransactionType.ADD, reason, executor
+                );
+                Bukkit.getPluginManager().callEvent(changeEvent);
+
+                return newBalance;
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "Failed to add gems to " + username, e);
                 throw new RuntimeException(e);
@@ -101,7 +144,34 @@ public class GemsManager {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 PlayerData data = cache.get(uuid);
+                long currentBalance = 0L;
+                if (data != null) {
+                    currentBalance = data.getGems();
+                } else {
+                    PlayerData dbData = database.getPlayerData(uuid).join();
+                    if (dbData != null) {
+                        currentBalance = dbData.getGems();
+                    } else {
+                        return null;
+                    }
+                }
+
                 boolean allowNegative = config.isAllowNegativeBalance();
+                if (!allowNegative && currentBalance < amount) {
+                    return null;
+                }
+
+                // Fire pre-transaction event
+                GemsPreTransactionEvent preEvent = new GemsPreTransactionEvent(
+                        uuid, username, currentBalance, amount, Transaction.TransactionType.REMOVE, reason, executor
+                );
+                Bukkit.getPluginManager().callEvent(preEvent);
+                if (preEvent.isCancelled()) {
+                    return null;
+                }
+
+                long oldBalance = currentBalance;
+                long newBalance;
 
                 if (data != null) {
                     // Player is online
@@ -109,6 +179,7 @@ public class GemsManager {
                     if (!success) {
                         return null;
                     }
+                    newBalance = data.getGems();
                     database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                 } else {
                     // Player is offline
@@ -120,11 +191,19 @@ public class GemsManager {
                     if (!success) {
                         return null;
                     }
+                    newBalance = data.getGems();
                     database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                 }
 
                 logTransaction(uuid, username, amount, Transaction.TransactionType.REMOVE, reason, executor);
-                return data.getGems();
+
+                // Fire balance change event
+                GemsBalanceChangeEvent changeEvent = new GemsBalanceChangeEvent(
+                        uuid, username, oldBalance, newBalance, amount, Transaction.TransactionType.REMOVE, reason, executor
+                );
+                Bukkit.getPluginManager().callEvent(changeEvent);
+
+                return newBalance;
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "Failed to remove gems from " + username, e);
                 throw new RuntimeException(e);
@@ -146,6 +225,27 @@ public class GemsManager {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 PlayerData data = cache.get(uuid);
+                long currentBalance = 0L;
+                if (data != null) {
+                    currentBalance = data.getGems();
+                } else {
+                    PlayerData dbData = database.getPlayerData(uuid).join();
+                    if (dbData != null) {
+                        currentBalance = dbData.getGems();
+                    }
+                }
+
+                // Fire pre-transaction event
+                GemsPreTransactionEvent preEvent = new GemsPreTransactionEvent(
+                        uuid, username, currentBalance, amount, Transaction.TransactionType.SET, reason, executor
+                );
+                Bukkit.getPluginManager().callEvent(preEvent);
+                if (preEvent.isCancelled()) {
+                    return null;
+                }
+
+                long oldBalance = currentBalance;
+                long newBalance = amount;
 
                 if (data != null) {
                     data.setGems(amount);
@@ -154,16 +254,67 @@ public class GemsManager {
                     data = database.getPlayerData(uuid).join();
                     if (data == null) {
                         data = createNewPlayerData(uuid, username);
+                        data.setGems(amount);
+                        database.createOrUpdatePlayer(data).join();
+                    } else {
+                        data.setGems(amount);
+                        database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                     }
-                    data.setGems(amount);
-                    database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                 }
 
+                long changeAmount = Math.abs(newBalance - oldBalance);
                 logTransaction(uuid, username, amount, Transaction.TransactionType.SET, reason, executor);
-                return data.getGems();
+
+                // Fire balance change event
+                GemsBalanceChangeEvent changeEvent = new GemsBalanceChangeEvent(
+                        uuid, username, oldBalance, newBalance, changeAmount, Transaction.TransactionType.SET, reason, executor
+                );
+                Bukkit.getPluginManager().callEvent(changeEvent);
+
+                return newBalance;
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "Failed to set gems for " + username, e);
                 throw new RuntimeException(e);
+            }
+        });
+    }
+
+    /**
+     * Updates previous_gems balance for offline detection.
+     *
+     * @param uuid         the player's UUID
+     * @param previousGems the balance to set as previous
+     * @return a future completing when updated
+     */
+    public CompletableFuture<Void> updatePreviousGems(UUID uuid, long previousGems) {
+        PlayerData cached = cache.get(uuid);
+        if (cached != null) {
+            cached.setPreviousGems(previousGems);
+        }
+        return database.updatePreviousGems(uuid, previousGems);
+    }
+
+    /**
+     * Gets the cached top 10 players for fast leaderboard / PAPI lookup.
+     *
+     * @return unmodifiable list of top players
+     */
+    public List<PlayerData> getCachedTopPlayers() {
+        if (System.currentTimeMillis() - lastTopCacheTime > 30000L || topPlayersCache.isEmpty()) {
+            refreshTopPlayersCache();
+        }
+        return Collections.unmodifiableList(topPlayersCache);
+    }
+
+    /**
+     * Refreshes the top 10 players cache from the database asynchronously.
+     */
+    public void refreshTopPlayersCache() {
+        database.getTopPlayers(1, 10).thenAccept(list -> {
+            if (list != null) {
+                topPlayersCache.clear();
+                topPlayersCache.addAll(list);
+                lastTopCacheTime = System.currentTimeMillis();
             }
         });
     }
