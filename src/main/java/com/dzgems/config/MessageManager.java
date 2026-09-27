@@ -82,32 +82,57 @@ public class MessageManager {
      * @return the fully processed, colorized message
      */
     public String getMessage(String key, Map<String, String> placeholders) {
-        String message = messagesConfig.getString(key);
+        return format(key, placeholders);
+    }
+
+    /**
+     * Formats a message with the specified key and replaces all placeholders.
+     * Always translates color codes using '&' after all placeholder replacements.
+     *
+     * @param messageKey   the key of the message in messages.yml
+     * @param placeholders a map of placeholders to replacement values
+     * @return the formatted, colorized message
+     */
+    public String format(String messageKey, Map<String, String> placeholders) {
+        String message = messagesConfig.getString(messageKey);
 
         if (message == null) {
-            plugin.getLogger().warning("Missing message key in messages.yml: " + key);
-            return ColorUtils.colorize("&cMissing message: " + key);
+            plugin.getLogger().warning("Missing message key in messages.yml: " + messageKey);
+            return org.bukkit.ChatColor.translateAlternateColorCodes('&', "&cMissing message: " + messageKey);
         }
 
-        // Step 1: Replace {prefix} first (allows prefix to contain color codes)
+        // Replace {prefix} first (allows prefix to contain color codes)
         String prefix = messagesConfig.getString("prefix", "");
         message = message.replace("{prefix}", prefix);
 
-        // Step 2: Replace {currency} with currency name from config
+        // Replace {currency} and {currency_plural} if they are not explicitly overridden
         if (configManager != null) {
             message = message.replace("{currency}", configManager.getCurrencyName());
             message = message.replace("{currency_plural}", configManager.getCurrencyNamePlural());
         }
 
-        // Step 3: Apply user-provided placeholders
+        // Apply provided placeholders
         if (placeholders != null) {
             for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-                message = message.replace("{" + entry.getKey() + "}", entry.getValue());
+                String key = entry.getKey();
+                String value = entry.getValue() != null ? entry.getValue() : "";
+
+                // Support both "{placeholder}" and "placeholder" keys in the map
+                if (key.startsWith("{") && key.endsWith("}")) {
+                    message = message.replace(key, value);
+                } else {
+                    message = message.replace("{" + key + "}", value);
+                }
             }
         }
 
-        // Step 4: Colorize
-        return ColorUtils.colorize(message);
+        // Check if {reason} placeholder remains unreplaced and replace it with "N/A"
+        if (message.contains("{reason}")) {
+            message = message.replace("{reason}", "N/A");
+        }
+
+        // Always apply ChatColor.translateAlternateColorCodes('&', message) AFTER all placeholder replacements are done.
+        return org.bukkit.ChatColor.translateAlternateColorCodes('&', message);
     }
 
     /**

@@ -98,38 +98,30 @@ public class SetSubCommand implements SubCommand {
         // Resolve target player
         resolvePlayer(sender, targetInput, playerData -> {
             gemsManager.setGems(playerData.getUuid(), playerData.getUsername(), amount, reason, executorName)
-                    .thenAccept(success -> {
-                        Bukkit.getScheduler().runTask(plugin, () -> {
-                            if (success) {
-                                // Message to sender
-                                Map<String, String> placeholders = new HashMap<>();
-                                placeholders.put("player", playerData.getUsername());
-                                placeholders.put("amount", NumberFormatter.format(amount));
-                                placeholders.put("currency", configManager.getCurrencyName());
-                                placeholders.put("reason", reason);
-                                sender.sendMessage(ColorUtils.colorize(
-                                        messageManager.getMessage("gems-set-sender", placeholders)));
+                    .thenAccept(newBalance -> {
+                        Map<String, String> ph = new HashMap<>();
+                        ph.put("{player}", playerData.getUsername());
+                        ph.put("{amount}", String.valueOf(amount));
+                        ph.put("{balance}", NumberFormatter.format(newBalance));
+                        ph.put("{currency}", configManager.getCurrencyName());
+                        ph.put("{reason}", reason != null ? reason : "N/A");
+                        ph.put("{executor}", executorName);
 
-                                // Message to target if online
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (newBalance != null) {
+                                sender.sendMessage(messageManager.format("gems-set-sender", ph));
+
                                 Player target = Bukkit.getPlayer(playerData.getUuid());
                                 if (target != null && target.isOnline()) {
-                                    Map<String, String> targetPlaceholders = new HashMap<>();
-                                    targetPlaceholders.put("amount", NumberFormatter.format(amount));
-                                    targetPlaceholders.put("currency", configManager.getCurrencyName());
-                                    targetPlaceholders.put("sender", executorName);
-                                    targetPlaceholders.put("reason", reason);
-                                    target.sendMessage(ColorUtils.colorize(
-                                            messageManager.getMessage("gems-set-target", targetPlaceholders)));
+                                    target.sendMessage(messageManager.format("gems-set-target", ph));
                                 }
                             } else {
-                                sender.sendMessage(ColorUtils.colorize(
-                                        messageManager.getMessage("error-generic")));
+                                sender.sendMessage(messageManager.format("error-generic", ph));
                             }
                         });
                     }).exceptionally(ex -> {
                         Bukkit.getScheduler().runTask(plugin, () -> {
-                            sender.sendMessage(ColorUtils.colorize(
-                                    messageManager.getMessage("error-generic")));
+                            sender.sendMessage(messageManager.format("error-generic", Collections.emptyMap()));
                         });
                         plugin.getLogger().severe("Failed to set gems: " + ex.getMessage());
                         return null;

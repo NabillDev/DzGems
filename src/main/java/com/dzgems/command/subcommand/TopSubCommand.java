@@ -75,11 +75,10 @@ public class TopSubCommand implements SubCommand {
         final int finalPage = page;
         int offset = (finalPage - 1) * ENTRIES_PER_PAGE;
 
-        gemsManager.getTopPlayers(finalPage, ENTRIES_PER_PAGE).thenAccept(topPlayers -> {
+        gemsManager.getTopPlayers(finalPage, ENTRIES_PER_PAGE).thenCombine(gemsManager.getPlayerCount(), (topPlayers, totalPlayerCount) -> {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (topPlayers == null || topPlayers.isEmpty()) {
-                    sender.sendMessage(ColorUtils.colorize(
-                            messageManager.getMessage("top-empty")));
+                    sender.sendMessage(messageManager.format("top-empty", Collections.emptyMap()));
                     return;
                 }
 
@@ -87,8 +86,7 @@ public class TopSubCommand implements SubCommand {
                 Map<String, String> headerPlaceholders = new HashMap<>();
                 headerPlaceholders.put("page", String.valueOf(finalPage));
                 headerPlaceholders.put("currency", configManager.getCurrencyName());
-                sender.sendMessage(ColorUtils.colorize(
-                        messageManager.getMessage("top-header", headerPlaceholders)));
+                sender.sendMessage(messageManager.format("top-header", headerPlaceholders));
 
                 // Entries
                 for (int i = 0; i < topPlayers.size(); i++) {
@@ -100,21 +98,24 @@ public class TopSubCommand implements SubCommand {
                     entryPlaceholders.put("player", data.getUsername());
                     entryPlaceholders.put("balance", NumberFormatter.format(data.getGems()));
                     entryPlaceholders.put("currency", configManager.getCurrencyName());
-                    sender.sendMessage(ColorUtils.colorize(
-                            messageManager.getMessage("top-entry", entryPlaceholders)));
+                    sender.sendMessage(messageManager.format("top-entry", entryPlaceholders));
                 }
+
+                // Calculate maxPage
+                int maxPage = (int) Math.ceil((double) totalPlayerCount / ENTRIES_PER_PAGE);
+                if (maxPage < 1) maxPage = 1;
 
                 // Footer
                 Map<String, String> footerPlaceholders = new HashMap<>();
                 footerPlaceholders.put("page", String.valueOf(finalPage));
+                footerPlaceholders.put("max_page", String.valueOf(maxPage));
                 footerPlaceholders.put("next_page", String.valueOf(finalPage + 1));
-                sender.sendMessage(ColorUtils.colorize(
-                        messageManager.getMessage("top-footer", footerPlaceholders)));
+                sender.sendMessage(messageManager.format("top-footer", footerPlaceholders));
             });
+            return null;
         }).exceptionally(ex -> {
             Bukkit.getScheduler().runTask(plugin, () -> {
-                sender.sendMessage(ColorUtils.colorize(
-                        messageManager.getMessage("error-generic")));
+                sender.sendMessage(messageManager.format("error-generic", Collections.emptyMap()));
             });
             plugin.getLogger().severe("Failed to fetch top players: " + ex.getMessage());
             return null;

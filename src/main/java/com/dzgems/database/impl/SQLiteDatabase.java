@@ -351,6 +351,44 @@ public class SQLiteDatabase extends DatabaseManager {
         });
     }
 
+    @Override
+    public CompletableFuture<Integer> getPlayerCount() {
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT COUNT(*) FROM " + getPlayersTable() + ";";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to get player count", e);
+            }
+            return 0;
+        });
+    }
+
+    @Override
+    public CompletableFuture<Integer> getPlayerRank(UUID uuid) {
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT (SELECT COUNT(*) FROM " + getPlayersTable()
+                    + " WHERE gems > p.gems) + 1 AS rank FROM " + getPlayersTable()
+                    + " p WHERE p.uuid = ?;";
+            try (Connection conn = pool.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, uuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return rs.getInt("rank");
+                    }
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.SEVERE, "[DzGems] Failed to get player rank for " + uuid, e);
+            }
+            return -1;
+        });
+    }
+
     // =========================================================================
     // Result Set Mappers
     // =========================================================================

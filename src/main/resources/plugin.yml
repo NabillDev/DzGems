@@ -3,6 +3,7 @@ version: ${project.version}
 main: com.dzgems.DzGemsPlugin
 description: A virtual gems/currency system for Minecraft servers
 author: DzGems Team
+softdepend: [PlaceholderAPI]
 
 commands:
   gems:

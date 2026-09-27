@@ -145,6 +145,21 @@ public abstract class DatabaseManager {
      */
     public abstract CompletableFuture<List<PlayerData>> getTopPlayers(int page, int pageSize);
 
+    /**
+     * Retrieves the total count of registered players in the database.
+     *
+     * @return a future containing the total count of players
+     */
+    public abstract CompletableFuture<Integer> getPlayerCount();
+
+    /**
+     * Retrieves the rank of a player in the leaderboard (1-indexed).
+     *
+     * @param uuid the player's unique identifier
+     * @return a future containing the rank, or -1 if the player does not exist
+     */
+    public abstract CompletableFuture<Integer> getPlayerRank(UUID uuid);
+
     // =========================================================================
     // Table Name Helpers
     // =========================================================================

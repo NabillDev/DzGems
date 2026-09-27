@@ -14,6 +14,7 @@ import com.dzgems.listener.PlayerQuitListener;
 import com.dzgems.manager.GemsManager;
 import com.dzgems.manager.PlayerDataCache;
 
+import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -72,6 +73,14 @@ public class DzGemsPlugin extends JavaPlugin {
 
         // --- Listeners ---
         registerListeners();
+
+        // --- PlaceholderAPI Expansion ---
+        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            new com.dzgems.expansion.DzGemsExpansion(this).register();
+            getLogger().info("PlaceholderAPI expansion registered successfully.");
+        } else {
+            getLogger().warning("PlaceholderAPI not found. Placeholder expansion will not be registered.");
+        }
 
         long elapsed = System.currentTimeMillis() - startTime;
         printBannerBottom(true, elapsed);

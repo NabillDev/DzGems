@@ -55,9 +55,9 @@ public class GemsManager {
      * @param amount   the positive amount to add
      * @param reason   the reason for the transaction (may be {@code null})
      * @param executor who executed this action (e.g. "CONSOLE" or a player name)
-     * @return a future that resolves to {@code true} on success
+     * @return a future that resolves to the new balance on success
      */
-    public CompletableFuture<Boolean> addGems(UUID uuid, String username, long amount, String reason, String executor) {
+    public CompletableFuture<Long> addGems(UUID uuid, String username, long amount, String reason, String executor) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 PlayerData data = cache.get(uuid);
@@ -77,10 +77,10 @@ public class GemsManager {
                 }
 
                 logTransaction(uuid, username, amount, Transaction.TransactionType.ADD, reason, executor);
-                return true;
+                return data.getGems();
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "Failed to add gems to " + username, e);
-                return false;
+                throw new RuntimeException(e);
             }
         });
     }
@@ -93,11 +93,11 @@ public class GemsManager {
      * @param amount   the positive amount to remove
      * @param reason   the reason for the transaction (may be {@code null})
      * @param executor who executed this action
-     * @return a future that resolves to {@code true} if the removal succeeded,
-     *         {@code false} if the player has insufficient balance and negative
+     * @return a future that resolves to the new balance on success,
+     *         or {@code null} if the player has insufficient balance and negative
      *         balances are not allowed
      */
-    public CompletableFuture<Boolean> removeGems(UUID uuid, String username, long amount, String reason, String executor) {
+    public CompletableFuture<Long> removeGems(UUID uuid, String username, long amount, String reason, String executor) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 PlayerData data = cache.get(uuid);
@@ -107,27 +107,27 @@ public class GemsManager {
                     // Player is online
                     boolean success = data.removeGems(amount, allowNegative);
                     if (!success) {
-                        return false;
+                        return null;
                     }
                     database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                 } else {
                     // Player is offline
                     data = database.getPlayerData(uuid).join();
                     if (data == null) {
-                        return false;
+                        return null;
                     }
                     boolean success = data.removeGems(amount, allowNegative);
                     if (!success) {
-                        return false;
+                        return null;
                     }
                     database.updateGems(uuid, data.getGems(), data.getTotalAdded()).join();
                 }
 
                 logTransaction(uuid, username, amount, Transaction.TransactionType.REMOVE, reason, executor);
-                return true;
+                return data.getGems();
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "Failed to remove gems from " + username, e);
-                return false;
+                throw new RuntimeException(e);
             }
         });
     }
@@ -140,9 +140,9 @@ public class GemsManager {
      * @param amount   the new balance
      * @param reason   the reason for the change (may be {@code null})
      * @param executor who executed this action
-     * @return a future that resolves to {@code true} on success
+     * @return a future that resolves to the new balance on success
      */
-    public CompletableFuture<Boolean> setGems(UUID uuid, String username, long amount, String reason, String executor) {
+    public CompletableFuture<Long> setGems(UUID uuid, String username, long amount, String reason, String executor) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 PlayerData data = cache.get(uuid);
@@ -160,10 +160,10 @@ public class GemsManager {
                 }
 
                 logTransaction(uuid, username, amount, Transaction.TransactionType.SET, reason, executor);
-                return true;
+                return data.getGems();
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "Failed to set gems for " + username, e);
-                return false;
+                throw new RuntimeException(e);
             }
         });
     }
@@ -177,7 +177,27 @@ public class GemsManager {
      * @return a future that resolves to {@code true} on success
      */
     public CompletableFuture<Boolean> resetGems(UUID uuid, String username, String executor) {
-        return setGems(uuid, username, 0, "Balance reset", executor);
+        return setGems(uuid, username, 0, "Balance reset", executor)
+                .thenApply(newBalance -> newBalance != null);
+    }
+
+    /**
+     * Retrieves the total count of registered players in the database.
+     *
+     * @return a future containing the total count of players
+     */
+    public CompletableFuture<Integer> getPlayerCount() {
+        return database.getPlayerCount();
+    }
+
+    /**
+     * Retrieves the rank of a player in the leaderboard (1-indexed).
+     *
+     * @param uuid the player's unique identifier
+     * @return a future containing the rank, or -1 if not found
+     */
+    public CompletableFuture<Integer> getPlayerRank(UUID uuid) {
+        return database.getPlayerRank(uuid);
     }
 
     // -------------------------------------------------------------------------

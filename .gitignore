@@ -1,0 +1,74 @@
+# ============================================================
+# DzGems - Git Ignore Configuration
+# ============================================================
+
+# --- Maven Build Output ---
+target/
+*.jar
+*.war
+*.ear
+*.class
+dependency-reduced-pom.xml
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# --- IntelliJ IDEA ---
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# --- Eclipse ---
+.settings/
+.project
+.classpath
+.factorypath
+
+# --- Visual Studio Code ---
+.vscode/
+*.code-workspace
+
+# --- NetBeans ---
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbproject/genfiles.properties
+
+# --- OS Specific Files ---
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.directory
+
+# --- Logs & Crash Reports ---
+*.log
+logs/
+crash-reports/
+hs_err_pid*.log
+
+# --- Local Server & Database Files ---
+run/
+server/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+plugins/
